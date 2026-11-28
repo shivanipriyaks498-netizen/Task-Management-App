@@ -2,7 +2,7 @@
 import axios from "axios";
 
 const api = axios.create({
-  baseURL: "https://task-management-app-frontend-8u6i.onrender.com/api",
+  baseURL: "https://task-management-app-7a5y.onrender.com/api",
   headers: {
     "Content-Type": "application/json",
   },
