@@ -2,26 +2,20 @@
 import axios from "axios";
 
 const api = axios.create({
-  baseURL: "https://your-backend-name.onrender.com/api"
+  baseURL: "https://task-management-app-frontend-8u6i.onrender.com/api",
   headers: {
-    "Content-Type": "application/json"
-  }
+    "Content-Type": "application/json",
+  },
 });
 
-// Automatically attach the JWT token to requests
-api.interceptors.request.use(
-  (config) => {
-    const token = sessionStorage.getItem("token");
+api.interceptors.request.use((config) => {
+  const token = sessionStorage.getItem("token");
 
-    if (token) {
-      config.headers.Authorization = `Bearer ${token}`;
-    }
-
-    return config;
-  },
-  (error) => {
-    return Promise.reject(error);
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
   }
-);
+
+  return config;
+});
 
 export default api;
