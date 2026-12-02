@@ -27,7 +27,6 @@ app.use("/api/auth", authRoutes);
 app.use("/api/tasks", taskRoutes);
 app.use("/api/activities", activityRoutes);
 app.use("/api/notifications", notificationRoutes);
-app.use("/api/notifications", notificationRoutes);
 
 // Home route
 app.get("/", (req, res) => {

@@ -10,6 +10,11 @@ webpush.setVapidDetails(
   process.env.VAPID_PUBLIC_KEY,
   process.env.VAPID_PRIVATE_KEY
 );
+console.log("VAPID CONFIG CHECK:", {
+  publicKey: Boolean(process.env.VAPID_PUBLIC_KEY),
+  privateKey: Boolean(process.env.VAPID_PRIVATE_KEY),
+  subject: Boolean(process.env.VAPID_SUBJECT),
+});
 
 // Save a device's push subscription
 
