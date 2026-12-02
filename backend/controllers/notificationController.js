@@ -5,15 +5,19 @@ import NotificationSubscription from "../models/NotificationSubscription.js";
 const require = createRequire(import.meta.url);
 const webpush = require("web-push");
 
-const publicKey = process.env.VAPID_PUBLIC_KEY;
-const privateKey = process.env.VAPID_PRIVATE_KEY;
-const subject = process.env.VAPID_SUBJECT;
+const publicKey = process.env.VAPID_PUBLIC_KEY?.trim();
+const privateKey = process.env.VAPID_PRIVATE_KEY?.trim();
+const subject = process.env.VAPID_SUBJECT?.trim();
 
 if (!publicKey || !privateKey || !subject) {
   throw new Error("Missing VAPID environment variables");
 }
 
-webpush.setVapidDetails(subject, publicKey, privateKey);
+webpush.setVapidDetails(
+  subject,
+  publicKey,
+  privateKey
+);
 
 console.log("VAPID configuration loaded successfully");
 
@@ -64,7 +68,6 @@ export const subscribeToNotifications = async (req, res) => {
     });
   }
 };
-
 
 // Remove a device's subscription
 export const unsubscribeFromNotifications = async (req, res) => {
