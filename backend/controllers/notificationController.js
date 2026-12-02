@@ -5,16 +5,17 @@ import NotificationSubscription from "../models/NotificationSubscription.js";
 const require = createRequire(import.meta.url);
 const webpush = require("web-push");
 
-webpush.setVapidDetails(
-  process.env.VAPID_SUBJECT,
-  process.env.VAPID_PUBLIC_KEY,
-  process.env.VAPID_PRIVATE_KEY
-);
-console.log("VAPID CONFIG CHECK:", {
-  publicKey: Boolean(process.env.VAPID_PUBLIC_KEY),
-  privateKey: Boolean(process.env.VAPID_PRIVATE_KEY),
-  subject: Boolean(process.env.VAPID_SUBJECT),
-});
+const publicKey = process.env.VAPID_PUBLIC_KEY;
+const privateKey = process.env.VAPID_PRIVATE_KEY;
+const subject = process.env.VAPID_SUBJECT;
+
+if (!publicKey || !privateKey || !subject) {
+  throw new Error("Missing VAPID environment variables");
+}
+
+webpush.setVapidDetails(subject, publicKey, privateKey);
+
+console.log("VAPID configuration loaded successfully");
 
 // Save a device's push subscription
 

@@ -64,3 +64,10 @@ const startServer = async () => {
 };
 
 startServer();
+
+app.get("/api/health", (req, res) => {
+  res.json({
+    success: true,
+    message: "Backend server is working!",
+  });
+});
