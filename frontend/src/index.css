@@ -1456,3 +1456,155 @@ body {
     padding: 18px;
   }
 }
+
+
+/* ==============================
+   PUSH NOTIFICATION CARD
+================================ */
+
+.browser-notification {
+  position: relative;
+  margin: 24px 0;
+  padding: 28px;
+  border: 1px solid #dbeafe;
+  border-radius: 20px;
+  background: linear-gradient(135deg, #eff6ff 0%, #ffffff 60%, #f5f3ff 100%);
+  box-shadow: 0 8px 24px rgba(30, 64, 175, 0.08);
+  overflow: hidden;
+  transition: box-shadow 0.3s ease, transform 0.3s ease;
+}
+
+.browser-notification:hover {
+  box-shadow: 0 12px 30px rgba(30, 64, 175, 0.13);
+  transform: translateY(-2px);
+}
+
+/* Heading */
+
+.browser-notification h3 {
+  margin: 0 0 10px;
+  color: #1e3a8a;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.4px;
+}
+
+/* Description and status text */
+
+.browser-notification p {
+  margin: 10px 0 18px;
+  color: #475569;
+  font-size: 14px;
+  line-height: 1.7;
+}
+
+/* Enabled status */
+
+.browser-notification p:has(svg) {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  color: #15803d;
+  font-weight: 600;
+}
+
+/* Buttons */
+
+.browser-notification button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  margin: 6px 8px 6px 0;
+  padding: 12px 18px;
+  border: none;
+  border-radius: 10px;
+  background: #2563eb;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.browser-notification button:hover {
+  background: #1d4ed8;
+  transform: translateY(-1px);
+  box-shadow: 0 5px 12px rgba(37, 99, 235, 0.2);
+}
+
+.browser-notification button:active {
+  transform: scale(0.98);
+}
+
+/* Disabled/loading button */
+
+.browser-notification button:disabled {
+  background: #94a3b8;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+
+/* Test notification button */
+
+.browser-notification button:nth-of-type(2) {
+  background: #0f766e;
+}
+
+.browser-notification button:nth-of-type(2):hover {
+  background: #115e59;
+}
+
+/* Disable notification button */
+
+.browser-notification button:last-of-type {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+
+.browser-notification button:last-of-type:hover {
+  background: #fecaca;
+  box-shadow: none;
+}
+
+/* Feedback message */
+
+.browser-notification p[role="status"] {
+  margin-top: 18px;
+  padding: 12px 15px;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  background: #dbeafe;
+  color: #1e40af;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+/* Permission blocked warning */
+
+.browser-notification p:last-child {
+  color: #b45309;
+}
+
+/* Mobile responsive */
+
+@media (max-width: 600px) {
+  .browser-notification {
+    padding: 20px;
+    border-radius: 16px;
+  }
+
+  .browser-notification h3 {
+    font-size: 19px;
+  }
+
+  .browser-notification button {
+    width: 100%;
+    margin: 6px 0;
+    padding: 13px;
+  }
+}

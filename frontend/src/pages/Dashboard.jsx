@@ -14,6 +14,12 @@ import {
 } from "lucide-react";
 
 import api from "../services/api";
+import {
+  enableNotifications,
+  sendTestNotification,
+  disableNotifications,
+} from "../services/notificationService";
+
 import AddTask from "../components/AddTask";
 import EditTask from "../components/EditTask";
 import TaskDetails from "../components/TaskDetails";
@@ -27,7 +33,6 @@ function Dashboard() {
 
   const addTaskFormRef = useRef(null);
   const editTaskFormRef = useRef(null);
-  const notifiedTasksRef = useRef(new Set());
 
   const [tasks, setTasks] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -45,17 +50,12 @@ function Dashboard() {
         : "unsupported"
   );
 
-  // Search and filters
-  const [searchTerm, setSearchTerm] = useState("");
-  const [statusFilter, setStatusFilter] = useState("All");
-  const [priorityFilter, setPriorityFilter] = useState("All");
-  const [dueDateFilter, setDueDateFilter] = useState("All");
-  const [sortOption, setSortOption] = useState("newest");
+  const [pushEnabled, setPushEnabled] = useState(false);
+  const [pushBusy, setPushBusy] = useState(false);
+  const [pushMessage, setPushMessage] = useState("");
+  const [pushMessageType, setPushMessageType] = useState("");
 
-  // Pagination
-  const [currentPage, setCurrentPage] = useState(1);
-  const tasksPerPage = 5;
-
+  // User information
   const [user] = useState(() => {
     try {
       return JSON.parse(sessionStorage.getItem("user") || "{}");
@@ -64,18 +64,135 @@ function Dashboard() {
     }
   });
 
-  // Browser notification permission
-  const requestNotificationPermission = async () => {
-    if (!("Notification" in window)) {
-      alert("Your browser does not support notifications.");
-      return;
-    }
+  // Show notification message
+  const showPushMessage = (message, type = "success") => {
+    setPushMessage(message);
+    setPushMessageType(type);
+  };
+
+  // Check browser permission and existing subscription
+  useEffect(() => {
+    let mounted = true;
+
+    const checkSubscription = async () => {
+      try {
+        if (
+          !("Notification" in window) ||
+          !("serviceWorker" in navigator) ||
+          !("PushManager" in window)
+        ) {
+          if (mounted) {
+            setNotificationPermission("unsupported");
+          }
+          return;
+        }
+
+        setNotificationPermission(Notification.permission);
+
+        const registration = await navigator.serviceWorker.ready;
+        const subscription =
+          await registration.pushManager.getSubscription();
+
+        if (!subscription) {
+          if (mounted) setPushEnabled(false);
+          return;
+        }
+
+        // Re-register this device with the currently logged-in account.
+        // This also repairs subscriptions that were never saved in MongoDB.
+        await api.post(
+          "/notifications/subscribe",
+          subscription.toJSON()
+        );
+
+        if (mounted) {
+          setPushEnabled(true);
+        }
+      } catch (error) {
+        console.error("Subscription verification failed:", error);
+
+        if (mounted) {
+          setPushEnabled(false);
+        }
+      }
+    };
+
+    checkSubscription();
+
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  // Enable notifications
+  const handleEnableNotifications = async () => {
+    setPushBusy(true);
+    setPushMessage("");
 
     try {
-      const permission = await Notification.requestPermission();
-      setNotificationPermission(permission);
-    } catch {
-      alert("Unable to request notification permission.");
+      const message = await enableNotifications();
+
+      setNotificationPermission(Notification.permission);
+      setPushEnabled(true);
+
+      showPushMessage(message);
+    } catch (error) {
+      console.error("Enable notification error:", error);
+
+      showPushMessage(
+        error.response?.data?.message ||
+          error.message ||
+          "Could not enable notifications.",
+        "error"
+      );
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  // Send test notification
+  const handleTestNotification = async () => {
+    setPushBusy(true);
+    setPushMessage("");
+
+    try {
+      const message = await sendTestNotification();
+      showPushMessage(message);
+    } catch (error) {
+      console.error("Test notification error:", error);
+
+      showPushMessage(
+        error.response?.data?.message ||
+          error.message ||
+          "Test notification failed.",
+        "error"
+      );
+    } finally {
+      setPushBusy(false);
+    }
+  };
+
+  // Disable notifications
+  const handleDisableNotifications = async () => {
+    setPushBusy(true);
+    setPushMessage("");
+
+    try {
+      const message = await disableNotifications();
+
+      setPushEnabled(false);
+      showPushMessage(message);
+    } catch (error) {
+      console.error("Disable notification error:", error);
+
+      showPushMessage(
+        error.response?.data?.message ||
+          error.message ||
+          "Could not disable notifications.",
+        "error"
+      );
+    } finally {
+      setPushBusy(false);
     }
   };
 
@@ -96,54 +213,6 @@ function Dashboard() {
 
     fetchTasks();
   }, []);
-
-  // Automatic browser reminders
-  useEffect(() => {
-    if (
-      notificationPermission !== "granted" ||
-      loading ||
-      !("Notification" in window)
-    ) {
-      return;
-    }
-
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
-
-    tasks.forEach((task) => {
-      if (!task.dueDate || task.status === "Completed") return;
-
-      const dueDate = new Date(task.dueDate);
-      dueDate.setHours(0, 0, 0, 0);
-
-      const isDueToday = dueDate.getTime() === today.getTime();
-      const isDueTomorrow = dueDate.getTime() === tomorrow.getTime();
-
-      if (!isDueToday && !isDueTomorrow) return;
-
-      const reminderKey = `${task._id}-${dueDate.getTime()}`;
-
-      if (notifiedTasksRef.current.has(reminderKey)) return;
-
-      notifiedTasksRef.current.add(reminderKey);
-
-      const reminderMessage = isDueToday
-        ? "This task is due today!"
-        : "This task is due tomorrow!";
-
-      try {
-        new Notification("Task Reminder", {
-          body: `${task.title}\n${reminderMessage}`,
-          icon: "/favicon.ico",
-        });
-      } catch (err) {
-        console.error("Unable to display task reminder:", err);
-      }
-    });
-  }, [tasks, notificationPermission, loading]);
 
   // Scroll to Add Task form
   useEffect(() => {
@@ -199,6 +268,12 @@ function Dashboard() {
   };
 
   // Search and filters
+  const [searchTerm, setSearchTerm] = useState("");
+  const [statusFilter, setStatusFilter] = useState("All");
+  const [priorityFilter, setPriorityFilter] = useState("All");
+  const [dueDateFilter, setDueDateFilter] = useState("All");
+  const [sortOption, setSortOption] = useState("newest");
+
   const filteredTasks = tasks.filter((task) => {
     const search = searchTerm.toLowerCase();
 
@@ -272,7 +347,6 @@ function Dashboard() {
     if (sortOption === "dueDate") {
       if (!a.dueDate) return 1;
       if (!b.dueDate) return -1;
-
       return new Date(a.dueDate) - new Date(b.dueDate);
     }
 
@@ -299,7 +373,6 @@ function Dashboard() {
     setPriorityFilter("All");
     setDueDateFilter("All");
     setSortOption("newest");
-    setCurrentPage(1);
   };
 
   const hasActiveFilters =
@@ -309,38 +382,7 @@ function Dashboard() {
     dueDateFilter !== "All" ||
     sortOption !== "newest";
 
-  // Pagination
-  const totalPages = Math.ceil(
-    sortedTasks.length / tasksPerPage
-  );
-
-  const safeCurrentPage = Math.min(
-    currentPage,
-    Math.max(totalPages, 1)
-  );
-
-  const startIndex = (safeCurrentPage - 1) * tasksPerPage;
-
-  const currentTasks = sortedTasks.slice(
-    startIndex,
-    startIndex + tasksPerPage
-  );
-
-  useEffect(() => {
-    if (currentPage !== safeCurrentPage) {
-      setCurrentPage(safeCurrentPage);
-    }
-  }, [currentPage, safeCurrentPage]);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [
-    searchTerm,
-    statusFilter,
-    priorityFilter,
-    dueDateFilter,
-    sortOption,
-  ]);
+  const currentTasks = sortedTasks;
 
   // Dashboard dates
   const today = new Date();
@@ -527,6 +569,7 @@ function Dashboard() {
 
   return (
     <div className="dashboard-container">
+
       {/* Header */}
       <header className="dashboard-header">
         <div>
@@ -561,6 +604,7 @@ function Dashboard() {
         </div>
 
         <div className="notification-list">
+
           <div className="notification-card overdue-notification">
             <AlertTriangle size={24} />
             <div>
@@ -587,26 +631,77 @@ function Dashboard() {
             </div>
             <strong>{completedTasks.length}</strong>
           </div>
+
         </div>
 
-        {/* Browser Notification Permission */}
+        {/* Push Notification Settings */}
         <div className="browser-notification">
-          {notificationPermission === "granted" ? (
-            <p>Browser notifications are enabled.</p>
-          ) : notificationPermission === "unsupported" ? (
-            <p>Your browser does not support notifications.</p>
-          ) : notificationPermission === "denied" ? (
-            <p>
-              Notifications are blocked. Allow them in your browser
-              site settings.
-            </p>
+          <h3>Push Notification Settings</h3>
+
+          <p>
+            Receive daily task reminders on your phone and laptop.
+          </p>
+
+          {pushEnabled ? (
+            <>
+              <p className="push-status">
+                <CheckCircle size={18} />
+                Push notifications are enabled for this device.
+              </p>
+
+              <div className="push-actions">
+                <button
+                  type="button"
+                  onClick={handleTestNotification}
+                  disabled={pushBusy}
+                >
+                  {pushBusy ? "Sending..." : "Send Test Notification"}
+                </button>
+
+                <button
+                  type="button"
+                  onClick={handleDisableNotifications}
+                  disabled={pushBusy}
+                >
+                  Disable Notifications
+                </button>
+              </div>
+            </>
           ) : (
             <button
               type="button"
-              onClick={requestNotificationPermission}
+              onClick={handleEnableNotifications}
+              disabled={
+                pushBusy ||
+                notificationPermission === "denied" ||
+                notificationPermission === "unsupported"
+              }
             >
-              Enable Browser Notifications
+              <Bell size={18} />
+              {pushBusy ? "Enabling..." : "Enable Push Notifications"}
             </button>
+          )}
+
+          {pushMessage && (
+            <p
+              className={`push-message ${pushMessageType}`}
+              role="status"
+            >
+              {pushMessage}
+            </p>
+          )}
+
+          {notificationPermission === "denied" && (
+            <p className="push-error">
+              Notifications are blocked. Allow them in your browser
+              site settings, then refresh this page.
+            </p>
+          )}
+
+          {notificationPermission === "unsupported" && (
+            <p className="push-error">
+              Your browser does not support push notifications.
+            </p>
           )}
         </div>
       </section>
@@ -782,7 +877,7 @@ function Dashboard() {
             <option value="All">All Due Dates</option>
             <option value="Overdue">Overdue</option>
             <option value="Today">Due Today</option>
-            <option value="Tomorrow">Due Tomorrow</option>
+            <option value="Tomorrow">Tomorrow</option>
             <option value="Next 7 Days">Next 7 Days</option>
             <option value="No Date">No Due Date</option>
           </select>
@@ -820,137 +915,86 @@ function Dashboard() {
               : "No matching tasks found."}
           </p>
         ) : (
-          <>
-            <div className="task-list">
-              {currentTasks.map((task) => (
-                <div className="task-card" key={task._id}>
-                  {editingTask?._id === task._id ? (
-                    <div ref={editTaskFormRef}>
-                      <EditTask
-                        task={task}
-                        onTaskUpdated={handleTaskUpdated}
-                        onClose={() => setEditingTask(null)}
-                      />
-                    </div>
-                  ) : (
-                    <>
-                      <div>
-                        <h3>{task.title}</h3>
+          <div className="task-list">
+            {currentTasks.map((task) => (
+              <div className="task-card" key={task._id}>
+                {editingTask?._id === task._id ? (
+                  <div ref={editTaskFormRef}>
+                    <EditTask
+                      task={task}
+                      onTaskUpdated={handleTaskUpdated}
+                      onClose={() => setEditingTask(null)}
+                    />
+                  </div>
+                ) : (
+                  <>
+                    <div>
+                      <h3>{task.title}</h3>
 
-                        {task.description && (
-                          <p>{task.description}</p>
-                        )}
+                      {task.description && (
+                        <p>{task.description}</p>
+                      )}
 
-                        <div className="task-badges">
-                          <span
-                            className={`status-badge ${task.status
-                              .toLowerCase()
-                              .replace(" ", "-")}`}
-                          >
-                            {task.status}
-                          </span>
+                      <div className="task-badges">
+                        <span
+                          className={`status-badge ${task.status
+                            .toLowerCase()
+                            .replace(" ", "-")}`}
+                        >
+                          {task.status}
+                        </span>
 
-                          <span
-                            className={`priority-badge ${task.priority.toLowerCase()}`}
-                          >
-                            {task.priority} Priority
-                          </span>
-                        </div>
+                        <span
+                          className={`priority-badge ${task.priority.toLowerCase()}`}
+                        >
+                          {task.priority} Priority
+                        </span>
+                      </div>
 
-                        {/* Quick Status Update */}
-                        <div className="quick-status">
-                          <label htmlFor={`status-${task._id}`}>
-                            Update Status:
-                          </label>
+                      {/* Quick Status Update */}
+                      <div className="quick-status">
+                        <label htmlFor={`status-${task._id}`}>
+                          Update Status:
+                        </label>
 
-                          <select
-                            id={`status-${task._id}`}
-                            value={task.status}
-                            disabled={updatingTaskId === task._id}
-                            onChange={(e) =>
-                              handleStatusChange(task, e.target.value)
-                            }
-                          >
-                            <option value="Pending">Pending</option>
-                            <option value="In Progress">In Progress</option>
-                            <option value="Completed">Completed</option>
-                          </select>
+                        <select
+                          id={`status-${task._id}`}
+                          value={task.status}
+                          disabled={updatingTaskId === task._id}
+                          onChange={(e) =>
+                            handleStatusChange(task, e.target.value)
+                          }
+                        >
+                          <option value="Pending">Pending</option>
+                          <option value="In Progress">In Progress</option>
+                          <option value="Completed">Completed</option>
+                        </select>
 
-                          {updatingTaskId === task._id && (
-                            <span>Saving...</span>
-                          )}
-                        </div>
-
-                        {task.dueDate && (
-                          <p className="task-due-date">
-                            Due:{" "}
-                            {new Date(task.dueDate).toLocaleDateString()}
-
-                            {isOverdue(task.dueDate, task.status) && (
-                              <span className="overdue-badge">
-                                Overdue
-                              </span>
-                            )}
-                          </p>
+                        {updatingTaskId === task._id && (
+                          <span>Saving...</span>
                         )}
                       </div>
 
-                      {renderTaskActions(task)}
-                    </>
-                  )}
-                </div>
-              ))}
-            </div>
+                      {task.dueDate && (
+                        <p className="task-due-date">
+                          Due:{" "}
+                          {new Date(task.dueDate).toLocaleDateString()}
 
-            {/* Pagination */}
-            {totalPages > 1 && (
-              <div className="pagination">
-                <button
-                  type="button"
-                  onClick={() =>
-                    setCurrentPage((page) => Math.max(page - 1, 1))
-                  }
-                  disabled={safeCurrentPage === 1}
-                >
-                  Previous
-                </button>
+                          {isOverdue(task.dueDate, task.status) && (
+                            <span className="overdue-badge">
+                              Overdue
+                            </span>
+                          )}
+                        </p>
+                      )}
+                    </div>
 
-                {Array.from(
-                  { length: totalPages },
-                  (_, index) => index + 1
-                ).map((page) => (
-                  <button
-                    type="button"
-                    key={page}
-                    className={
-                      safeCurrentPage === page ? "active-page" : ""
-                    }
-                    onClick={() => setCurrentPage(page)}
-                  >
-                    {page}
-                  </button>
-                ))}
-
-                <button
-                  type="button"
-                  onClick={() =>
-                    setCurrentPage((page) =>
-                      Math.min(page + 1, totalPages)
-                    )
-                  }
-                  disabled={safeCurrentPage === totalPages}
-                >
-                  Next
-                </button>
+                    {renderTaskActions(task)}
+                  </>
+                )}
               </div>
-            )}
-
-            <p className="pagination-info">
-              Showing {startIndex + 1}–
-              {Math.min(startIndex + tasksPerPage, sortedTasks.length)} of{" "}
-              {sortedTasks.length} tasks
-            </p>
-          </>
+            ))}
+          </div>
         )}
       </section>
 
